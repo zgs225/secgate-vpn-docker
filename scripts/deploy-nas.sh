@@ -14,6 +14,7 @@
 #   BIND_ADDR       发布端口绑定的地址（默认 127.0.0.1；无认证服务，别随便改成 0.0.0.0）
 #   SOCKS_PORT      SOCKS5 对外端口（默认 1080，按需改，避免和其它 VPN 容器撞车）
 #   VNC_PORT        noVNC 对外端口（默认 6080）
+#   DNS_SERVERS     容器内 DNS（逗号分隔；默认沿用宿主 /etc/resolv.conf）
 set -euo pipefail
 
 NAME="${NAME:-secgate-gui}"
@@ -23,6 +24,7 @@ NAS_BASE="${NAS_BASE:-/volume2/docker/secgate-vpn}"
 SOCKS_PORT="${SOCKS_PORT:-1080}"
 VNC_PORT="${VNC_PORT:-6080}"
 BIND_ADDR="${BIND_ADDR:-127.0.0.1}"
+DNS_SERVERS="${DNS_SERVERS:-}"
 DOCKER=/var/packages/ContainerManager/target/usr/bin/docker
 
 say() { printf '\033[36m==>\033[0m %s\n' "$*"; }
@@ -58,6 +60,7 @@ sshq "sudo $DOCKER rm -f $NAME >/dev/null 2>&1 || true; sudo $DOCKER run -d \
   --name $NAME --hostname $NAME --restart unless-stopped \
   --cap-add NET_ADMIN --device /dev/net/tun:/dev/net/tun \
   -e TZ=${TZ:-Asia/Shanghai} -e SCREEN=1280x800x24 \
+  ${DNS_SERVERS:+-e DNS_SERVERS=$DNS_SERVERS} \
   -p $BIND_ADDR:$SOCKS_PORT:1080 -p $BIND_ADDR:$VNC_PORT:6080 \
   --shm-size 512m \
   -v $NAS_BASE/runtime:/opt/sslvpnclient/runtime \

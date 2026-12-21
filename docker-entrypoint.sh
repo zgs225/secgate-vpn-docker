@@ -12,6 +12,17 @@ chmod 700 "$XDG_RUNTIME_DIR"
 
 log() { echo "[entrypoint] $*"; }
 
+# 可选：显式指定容器 DNS（逗号分隔）。登录后网关下发的路由可能把宿主 DNS 所在网段
+# 也吞进 tun0，或者宿主 DNS 返回 fake-ip（198.18.x.x）——两种情况 microsocks 拿域名
+# 去解析都会挂起（表现为 SOCKS5 域名请求超时、换 IP 直连又正常）。
+if [ -n "${DNS_SERVERS:-}" ]; then
+    {
+        for ns in ${DNS_SERVERS//,/ }; do printf 'nameserver %s\n' "$ns"; done
+        printf 'options timeout:2 attempts:2\n'
+    } > /etc/resolv.conf
+    log "已写入容器 DNS: $(tr '\n' ' ' </etc/resolv.conf)"
+fi
+
 if [ -f /opt/sslvpnclient/.client-version ]; then
     log "客户端版本 $(cat /opt/sslvpnclient/.client-version)（$(uname -m)）"
 fi

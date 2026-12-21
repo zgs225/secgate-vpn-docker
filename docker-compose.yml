@@ -21,6 +21,8 @@ services:
     environment:
       TZ: Asia/Shanghai
       SCREEN: "1280x800x24"
+      # 容器内 DNS（逗号分隔）：宿主 DNS 被 VPN 路由吞掉或返回 fake-ip 时必设
+      DNS_SERVERS: ${DNS_SERVERS:-}
 
     ports:
       # noVNC（浏览器桌面）与 SOCKS5 都只监听回环：

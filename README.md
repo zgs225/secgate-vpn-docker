@@ -164,6 +164,10 @@ NAS_HOST=nas FORCE_PUSH=1 make nas-deploy # 本地构建后强制 save/load 过�
 - **两个端口都没有认证**：默认只绑 NAS 回环，本机访问走 SSH 隧道。
   `BIND_ADDR=0.0.0.0` 会把桌面和 SOCKS5 暴露给能连到 NAS 的任何人，脚本会告警
 - 数据目录 `NAS_BASE`（默认 `/volume2/docker/secgate-vpn`）
+- 容器内 DNS 默认沿用宿主的 `/etc/resolv.conf`；若登录后 VPN 下发的路由把宿主 DNS
+  所在网段吞进 `tun0`，或宿主 DNS 是 fake-ip（返回 `198.18.x.x`），用
+  `DNS_SERVERS=192.0.2.53`（换成你环境里可达且返回真实 IP 的 DNS）传给
+  `make nas-deploy` 即可写进容器 `/etc/resolv.conf`
 - noVNC 地址（走隧道后）：`http://127.0.0.1:6080/vnc.html`
 
 NAS 上验证：
@@ -253,6 +257,16 @@ rules:
 - **会话会自己掉** — 客户端日志（`log/sslvpnSdk.log`）出现 `heartbeat timeout` 时隧道被拆、
   路由被清，界面退回登录页（服务器地址/端口保留），**不会自动重连**，需要再点一次「连接」
   并重新过二次认证。
+- **SOCKS5 域名请求超时，换 IP 又正常** — `microsocks` 在容器里用宿主继承的
+  `/etc/resolv.conf` 解析域名。如果登录后网关下发的 `192.168.x.0/24` / `192.168.0.0/16`
+  之类的路由把宿主 DNS（比如 `192.168.1.1`）也吞进了 `tun0`，或者宿主 DNS 本身是
+  fake-ip（返回 `198.18.x.x`，只能在跑 mihomo 的机器上用），`getaddrinfo()` 就会超时。
+  现象：`curl --socks5-hostname <nas>:1080 https://内网域名/` 挂住直到超时，但
+  `curl --socks5 <nas>:1080 https://192.168.x.x/` 立刻 200；容器里
+  `getent hosts 内网域名` 失败、`ip route get <宿主DNS>` 显示 `dev tun0`。
+  解决：给容器指定一个通过默认路由可达、且返回真实 IP 的 DNS：
+  `DNS_SERVERS=192.0.2.53 make up` 或在 `docker compose` 里设 `DNS_SERVERS` /
+  `dns:`。容器内可用 `docker exec secgate-gui cat /etc/resolv.conf` 确认。
 - **noVNC / SOCKS 没有认证** — 默认只绑回环或仅在内网。要在别的机器用请走 SSH 隧道：
   `ssh -L 6080:127.0.0.1:6080 -L 1080:127.0.0.1:1080 <本机>`，不要直接暴露到公网。
 - **需要命令行版** — 不提供。CLI 端在开二次认证的网关上进不了隧道，镜像也就不保留。
