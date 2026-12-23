@@ -1,0 +1,48 @@
+# 轻量 CI：静态检查 + secret scan（工作树与历史）+ 单元测试 + 安装器测试。
+# 不构建镜像（镜像构建/发布见 docker.yml），不需要 docker 或 vendor deb。
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: static-check + secret-scan + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (full history for secret-scan-history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python3 -m pip install --upgrade pip pyyaml
+
+      - name: Static check
+        run: make static-check
+
+      - name: Secret scan (git history)
+        run: make secret-scan-history
+
+      - name: Unit tests
+        run: make test
+
+      - name: Installer tests
+        run: make install-test

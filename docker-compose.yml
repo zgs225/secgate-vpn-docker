@@ -23,6 +23,12 @@ services:
       SCREEN: "1280x800x24"
       # 容器内 DNS（逗号分隔）：宿主 DNS 被 VPN 路由吞掉或返回 fake-ip 时必设
       DNS_SERVERS: ${DNS_SERVERS:-}
+      # 1 = 起图形客户端（原有行为）；0 = 无头模式（只跑 X/noVNC/控制接口，不启 sslvpn）
+      SECGATE_GUI: ${SECGATE_GUI:-1}
+      # 二次认证（短信/OTP）challenge 的有效期与提交上限由 secgated 控制
+      SECGATE_2FA_TTL: ${SECGATE_2FA_TTL:-120}
+      # 网关证书首次使用：1=TOFU 自动信任并重试；0=关闭（需先在 GUI 信任一次）
+      SECGATE_TRUST_CERT_FIRST: ${SECGATE_TRUST_CERT_FIRST:-1}
 
     ports:
       # noVNC（浏览器桌面）与 SOCKS5 都只监听回环：
@@ -38,7 +44,9 @@ services:
     shm_size: "512m"
 
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -x Xvfb >/dev/null && pgrep -f 'files/bin/sslvpn' >/dev/null"]
+      # Xvfb + secgated 必须在跑；SECGATE_GUI!=0 时还要求 sslvpn 进程存活
+      # （$$ 交给 compose 转义，运行时读容器里的 SECGATE_GUI）
+      test: ["CMD-SHELL", "pgrep -x Xvfb >/dev/null && pgrep -f secgated >/dev/null && { [ \"$${SECGATE_GUI:-1}\" = 0 ] || pgrep -f 'files/bin/sslvpn' >/dev/null; }"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -12,3 +12,19 @@ screenshots/*
 vendor/*.deb
 vendor/*.part
 vendor/*.sha256
+
+# Python 控制面/测试的字节码缓存（control/ 与 tests/ 是源码）
+__pycache__/
+*.py[cod]
+
+# 本地 env / 凭据（只跟踪 .env.example；真实配置不入库）
+.env
+.env.*
+!.env.example
+config/env.local
+
+# 本地 MCP / agent live 配置（安装器默认写用户级；project scope 需 trust，绝不能入库）
+.pi/mcp.json
+.mcp.json
+.claude/settings.local.json
+.codex/config.toml

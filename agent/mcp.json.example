@@ -1,0 +1,11 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "secgate-vpn": {
+      "command": "python3",
+      "args": ["__SECGATE_REPO__/control/secgate_mcp.py"],
+      "env": {"SECGATE_CONTAINER": "secgate-gui"},
+      "description": "SecGate VPN 控制：状态、link 管理、连接/断开、2FA"
+    }
+  }
+}

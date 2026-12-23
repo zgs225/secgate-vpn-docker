@@ -41,6 +41,10 @@ docker exec "$NAME" test -x /opt/sslvpnclient/files/bin/sslvpn \
     && ok "客户端二进制存在" || bad "客户端二进制缺失"
 docker exec "$NAME" test -x /usr/local/bin/secgate-entrypoint.sh \
     && ok "entrypoint 存在" || bad "entrypoint 缺失"
+docker exec "$NAME" test -x /usr/local/bin/secgate-ctl \
+    && ok "secgate-ctl 存在" || bad "secgate-ctl 缺失"
+docker exec "$NAME" test -x /usr/local/bin/secgated \
+    && ok "secgated 存在" || bad "secgated 缺失"
 docker exec "$NAME" sh -c 'fc-list | grep -qi sourcehan' \
     && ok "思源黑体已注册" || bad "字体没注册（界面会变成口口）"
 ver=$(docker exec "$NAME" cat /opt/sslvpnclient/.client-version 2>/dev/null)
@@ -85,6 +89,30 @@ if docker logs "$NAME" 2>&1 | grep -qiE 'exec format error|rc=126|Cannot execute
 else
     ok "日志无 exec 失败"
 fi
+
+echo "== 控制面（secgated + secgate-ctl）"
+docker exec "$NAME" pgrep -f secgated >/dev/null \
+    && ok "secgated 在跑" || bad "secgated 未运行"
+# socket 可能在 noVNC 之后才就绪，这里再等最多 10s
+out=""
+for _ in $(seq 1 10); do
+    out=$(docker exec -i "$NAME" /usr/local/bin/secgate-ctl rpc \
+        <<<'{"method":"vpn.get_status","params":{}}' 2>&1)
+    printf '%s' "$out" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' && break
+    sleep 1
+done
+if printf '%s' "$out" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+    ok "secgate-ctl rpc 返回 ok:true"
+else
+    bad "secgate-ctl rpc 失败（${out:-无输出}）"
+fi
+if printf '%s' "$out" | grep -Eq '"state"[[:space:]]*:[[:space:]]*"disconnected"'; then
+    ok "state=disconnected"
+else
+    bad "state 不是 disconnected（${out:-无输出}）"
+fi
+docker exec "$NAME" test -S /opt/sslvpnclient/runtime/secgate/control.sock \
+    && ok "control.sock 存在" || bad "control.sock 缺失"
 
 echo "== 容器日志（尾部）"
 docker logs "$NAME" 2>&1 | tail -6 | sed 's/^/  /'

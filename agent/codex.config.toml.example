@@ -1,0 +1,4 @@
+[mcp_servers.secgate-vpn]
+command = "python3"
+args = ["__SECGATE_REPO__/control/secgate_mcp.py"]
+env = { SECGATE_CONTAINER = "secgate-gui" }

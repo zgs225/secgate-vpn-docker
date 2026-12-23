@@ -43,7 +43,7 @@ RUN apt-get update \
         libdbus-1-3 libsm6 libice6 libxrender1 libxi6 libxtst6 libxext6 \
         libx11-6 libx11-xcb1 libxau6 libxdmcp6 \
         fonts-dejavu-core fontconfig \
-        iproute2 microsocks procps \
+        iproute2 microsocks procps python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # 安装官方 deb（维护者脚本无 systemd 依赖，容器内可直接 dpkg -i）
@@ -62,6 +62,13 @@ RUN set -eux; \
 
 COPY docker-entrypoint.sh /usr/local/bin/secgate-entrypoint.sh
 RUN chmod +x /usr/local/bin/secgate-entrypoint.sh
+
+# 控制面：secgated（持有厂商 SDK 会话的守护进程）+ secgate-ctl（JSON CLI）+ MCP stdio 服务。
+# 只用 Python 标准库（ctypes 调 libsslvpnsdk.so），无需 pip 安装。
+COPY control/ /usr/local/lib/secgate/
+RUN chmod +x /usr/local/lib/secgate/secgated.py /usr/local/lib/secgate/secgate_ctl.py \
+ && ln -sf /usr/local/lib/secgate/secgated.py /usr/local/bin/secgated \
+ && ln -sf /usr/local/lib/secgate/secgate_ctl.py /usr/local/bin/secgate-ctl
 
 # 客户端自带的思源黑体没有注册进 fontconfig，否则界面中文全是「口口」
 RUN mkdir -p /usr/local/share/fonts/sslvpn \

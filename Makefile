@@ -2,8 +2,11 @@ SERVICE := secgate-gui
 IMAGE   := $(or $(SECGATE_IMAGE),ghcr.io/zgs225/secgate-vpn-docker:latest)
 GUI     := /opt/sslvpnclient/files/bin/sslvpn
 URL     := http://127.0.0.1:6080/vnc.html
+ARGS    ?=
 
-.PHONY: help build pull up down restart ps logs url shot verify smoke shell window ruleset nas-deploy fetch fetch-all rebuild multiarch clean
+.PHONY: help build pull up down restart ps logs url shot verify smoke shell window ruleset nas-deploy fetch fetch-all rebuild multiarch clean \
+        mcp mcp-config ctl status test itest \
+        agent-setup agent-check static-check secret-scan secret-scan-history install-test check
 
 help: ## 显示所有可用命令
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -69,6 +72,65 @@ nas-deploy: ## 部署/更新到 NAS（NAS_HOST=...，端口可用 SOCKS_PORT/VNC
 
 shell: ## 进入容器
 	docker exec -it $(SERVICE) bash
+
+# ── 控制面（给 Coding Agent / MCP） ──────────────────────────────────
+
+mcp: ## 前台跑 MCP stdio 服务（由 pi/Claude 拉起；一般不用手跑）
+	@test -f control/secgate_mcp.py || { echo "缺少 control/secgate_mcp.py"; exit 2; }
+	@python3 control/secgate_mcp.py
+
+mcp-config: ## 打印 pi / Claude 可用的 MCP JSON 配置片段
+	@test -f control/secgate_mcp.py || { echo "缺少 control/secgate_mcp.py"; exit 2; }
+	@printf '%s\n' \
+	  '{' \
+	  '  "mcpServers": {' \
+	  '    "secgate-vpn": {' \
+	  '      "command": "python3",' \
+	  '      "args": ["$(CURDIR)/control/secgate_mcp.py"],' \
+	  '      "env": {"SECGATE_CONTAINER": "$(SERVICE)"}' \
+	  '    }' \
+	  '  }' \
+	  '}'
+	@printf '\n# pi:    写入 ~/.pi/agent/mcp.json（或 pi mcp add secgate-vpn -- python3 %s/control/secgate_mcp.py）\n' '$(CURDIR)' >&2
+	@printf '# Claude: 写入项目 .mcp.json，或 claude mcp add secgate-vpn -- python3 %s/control/secgate_mcp.py\n' '$(CURDIR)' >&2
+
+ctl: ## 在容器里跑 secgate-ctl（例：make ctl ARGS='status'；rpc 可从 stdin 进）
+	@test -n "$(ARGS)" || { echo '用法: make ctl ARGS="status|links|create-link ...|connect ...|submit-2fa ...|disconnect|delete-link ..."'; exit 2; }
+	@docker exec -i $(SERVICE) /usr/local/bin/secgate-ctl $(ARGS)
+
+status: ## 打印控制面状态（JSON：VPN/隧道/2FA/守护进程）
+	@docker exec -i $(SERVICE) /usr/local/bin/secgate-ctl status
+
+test: ## 跑控制面单元测试（纯 Python 标准库，不需要 docker/镜像）
+	python3 -m unittest discover -s tests -v
+
+itest: ## 跑集成测试（会本地 docker build + 起临时容器，比较慢）
+	@test -x ./tests/test_integration.sh || { echo "缺少 tests/test_integration.sh"; exit 2; }
+	@./tests/test_integration.sh
+
+# ── Agent 接入 / 静态检查 / Secret Scan / CI ─────────────────────────
+
+agent-setup: ## 安装 pi/Claude/Codex 的 secgate-vpn skill 与 MCP 配置（默认 user scope）
+	@test -x ./scripts/agent-setup.sh || { echo "缺少 scripts/agent-setup.sh"; exit 2; }
+	@./scripts/agent-setup.sh
+
+agent-check: ## 检查已安装的 secgate-vpn skill/MCP 配置
+	@test -x ./scripts/agent-setup.sh || { echo "缺少 scripts/agent-setup.sh"; exit 2; }
+	@./scripts/agent-setup.sh --check
+
+static-check: ## 静态检查：py_compile / bash -n / 模板 JSON+TOML / workflow YAML / skill frontmatter+软链
+	@./scripts/static-check.sh
+
+secret-scan: ## 扫描工作区里的私网 IP、内部域名、家目录、明文密码/token、rbw 条目
+	@python3 scripts/secret-scan.py
+
+secret-scan-history: ## 扫描 git 历史新增行里的敏感信息（含旧提交）
+	@python3 scripts/secret-scan.py --history
+
+install-test: ## 跑 agent 安装器测试（临时 HOME，不碰真实配置）
+	@python3 -m unittest tests.test_install_config -v
+
+check: static-check secret-scan test install-test ## 完整检查：静态检查 + secret scan + 单测 + 安装器测试
 
 clean: ## 停容器并删除本地镜像
 	docker compose down
